@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🚀 Astro Dodge</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: #aef;
+  }
+  canvas { display: block; border: 1px solid #1a3a5c; box-shadow: 0 0 40px #0af4; }
+  #info { margin-top: 10px; font-size: 12px; opacity: 0.5; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div id="info">ASTRO DODGE</div>
+
+<!-- FIX: stessa versione per p5 e p5.sound -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/addons/p5.sound.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gifler@0.1.0/gifler.min.js"></script>
+
+<!-- Classi -->
+<script src="Asteroid.js"></script>
+<script src="Bullet.js"></script>
+<script src="Player.js"></script>
+<script src="Explosion.js"></script>
+
+<script>
+const SHIP     = "img/Main Ship - Base - Full health.png";
+const SHIP2    = "img/Main Ship - Base - Slight damage.png";
+const SHIP3    = "img/Main Ship - Base - Damaged.png";
+const ASTEROID = "img/Asteroid 01 - Base.png";
+const BULLET   = "img/Main ship weapon - Projectile - Auto cannon bullet.png";
+const BKG      = "img/Starry background  - Layer 01 - Void.png";
+const MENUSOUND = "Music/menu.wav";
+const GAMESOUND = "Music/slow-travel.wav";
+</script>
+
+<script>
+let shipImg1, shipImg2, shipImg3, shipImg;
+let asteroidImg, bulletImg, bgImg;
+let menuSound, gameSound;
+
+let screen = "START";
+let score = 0, level = 1, lives = 3, hiScore = 0;
+let player, asteroids, bullets, explosions;
+let spawnTimer = 0, spawnInterval = 90;
+let bgScroll = 0;
+
+function preload() {
+  shipImg1    = loadImage(SHIP);
+  shipImg2    = loadImage(SHIP2);
+  shipImg3    = loadImage(SHIP3);
+  asteroidImg = loadImage(ASTEROID);
+  bulletImg   = loadImage(BULLET);
+  bgImg       = loadImage(BKG);
+  menuSound   = loadSound(MENUSOUND);
+  gameSound   = loadSound(GAMESOUND);
+}
+
+function setup() {
+  createCanvas(480, 640);
+  imageMode(CENTER);
+  textAlign(CENTER, CENTER);
+  shipImg = shipImg1;
+}
+
+function draw() {
+  drawBg();
+  if      (screen === "START")    drawStart();
+  else if (screen === "GAME")     drawGame();
+  else if (screen === "PAUSE")    drawPause();
+  else if (screen === "GAMEOVER") drawGameOver();
+}
+
+function drawBg() {
+  imageMode(CORNER);
+  if (bgImg) {
+    let spd = (screen === "GAME") ? 0.5 : 0.15;
+    bgScroll = (bgScroll + spd) % height;
+    image(bgImg, 0, bgScroll,          width, height);
+    image(bgImg, 0, bgScroll - height, width, height);
+  } else {
+    background(5, 5, 20);
+  }
+  imageMode(CENTER);
+}
+
+function drawStart() {
+  fill(0, 200, 255); textSize(46); text("🚀 ASTRO DODGE", width/2, 115);
+  fill(255, 220, 50); textSize(16); text("Hi-Score: " + hiScore, width/2, 165);
+
+  fill(150, 230, 255); textSize(14); text("── COMANDI ──", width/2, 220);
+  fill(200); textSize(13);
+  text("← →  Frecce : muovi la navicella", width/2, 244);
+  text("SPAZIO : spara", width/2, 264);
+  text("P : pausa / riprendi", width/2, 284);
+
+  fill(150, 230, 255); textSize(14); text("── REGOLE ──", width/2, 330);
+  fill(200); textSize(13);
+  text("Schiva o distruggi gli asteroidi.", width/2, 354);
+  text("Hai 3 vite. Ogni 350 punti: nuovo livello.", width/2, 374);
+  text("La velocità aumenta ad ogni livello!", width/2, 394);
+  text("Se un asteroide sfugge perdi una vita.", width/2, 414);
+
+  fill(0, 200, 255); textSize(16);
+  text("PREMI SPAZIO PER INIZIARE", width/2, 492);
+  image(shipImg, width/2, 575, 48, 56);
+
+  if (!menuSound.isPlaying()) menuSound.loop();
+}
+
+function drawGame() {
+  spawnTimer++;
+  if (spawnTimer >= spawnInterval) {
+    asteroids.push(new Asteroid(random(30, width - 30), -35));
+    spawnTimer = 0;
+  }
+
+  player.update(); player.draw();
+  for (let b of bullets)    { b.update(); b.draw(); }
+  for (let a of asteroids)  { a.update(); a.draw(); }
+  for (let e of explosions) { e.update(); e.draw(); }
+
+  checkCollisions();
+  bullets    = bullets.filter(b => b.alive);
+  asteroids  = asteroids.filter(a => a.alive);
+  explosions = explosions.filter(e => e.alive);
+
+  let nl = 1 + floor(score / 350);
+  if (nl > level) { level = nl; spawnInterval = max(28, 90 - level * 10); }
+
+  drawHUD();
+}
+
+function drawHUD() {
+  fill(255); textSize(14); textAlign(LEFT, CENTER);
+  text("Score: " + score, 10, 24);
+  text("Lv " + level, 120, 24);
+  textAlign(RIGHT, CENTER);
+  text("❤️".repeat(lives), width - 10, 24);
+  textAlign(CENTER, CENTER);
+}
+
+function drawPause() {
+  player.draw();
+  fill(0, 200, 255); textSize(48); text("PAUSA", width/2, height/2 - 30);
+  fill(200, 240, 255); textSize(16); text("Premi P per riprendere", width/2, height/2 + 30);
+  fill(100, 200, 255); textSize(13);
+  text("Score: " + score + "  •  Livello: " + level, width/2, height/2 + 68);
+}
+
+function drawGameOver() {
+  fill(255, 60, 60); textSize(52); text("GAME OVER", width/2, 180);
+  fill(255, 220, 50); textSize(24); text("Punteggio: " + score, width/2, 260);
+  if (score >= hiScore && score > 0) {
+    fill(0, 255, 150); textSize(15); text("✨ Nuovo Hi-Score!", width/2, 295);
+  }
+  fill(180, 220, 255); textSize(15);
+  text("Livello raggiunto: " + level, width/2, 330);
+  text("Hi-Score: " + hiScore, width/2, 355);
+  fill(255, 60, 60); textSize(15); text("SPAZIO – Rigioca", width/2, 441);
+  fill(40, 140, 220); textSize(15); text("M – Menu principale", width/2, 497);
+}
+
+function keyPressed() {
+  if (screen === "START" && key === " ") {
+    startGame();
+  } else if (screen === "GAME") {
+    if (key === " ")                bullets.push(new Bullet(player.x, player.y - 24));
+    if (key === "p" || key === "P") { screen = "PAUSE"; gameSound.pause(); }
+  } else if (screen === "PAUSE" && (key === "p" || key === "P")) {
+    screen = "GAME"; gameSound.loop();
+  } else if (screen === "GAMEOVER") {
+    if (key === " ")                startGame();
+    if (key === "m" || key === "M") { screen = "START"; gameSound.stop(); }
+  }
+  return false;
+}
+
+function startGame() {
+  score = 0; level = 1; lives = 3;
+  shipImg = shipImg1;
+  spawnInterval = 90; spawnTimer = 0;
+  asteroids = []; bullets = []; explosions = [];
+  player = new Player(width / 2, height - 80);
+  screen = "GAME";
+  menuSound.stop();
+  if (!gameSound.isPlaying()) gameSound.loop();
+}
+
+function checkCollisions() {
+  for (let b of bullets) {
+    for (let a of asteroids) {
+      if (b.alive && a.alive && dist(b.x, b.y, a.x, a.y) < a.r + 6) {
+        b.alive = false;
+        a.alive = false;
+        explosions.push(new Explosion(a.x, a.y, a.r));
+        score += 10 * level;
+      }
+    }
+  }
+  for (let a of asteroids) {
+    if (a.alive && dist(player.x, player.y, a.x, a.y) < a.r + 14) {
+      a.alive = false;
+      explosions.push(new Explosion(a.x, a.y, a.r));
+      loseLife();
+    }
+    if (a.alive && a.y > height + 40) { a.alive = false; loseLife(); }
+  }
+}
+
+function loseLife() {
+  lives--;
+  if      (lives === 2) { shipImg = shipImg2; }
+  else if (lives === 1) { shipImg = shipImg3; }
+  else if (lives <= 0)  { if (score > hiScore) hiScore = score; screen = "GAMEOVER"; gameSound.stop(); }
+}
+</script>
+</body>
+</html>
